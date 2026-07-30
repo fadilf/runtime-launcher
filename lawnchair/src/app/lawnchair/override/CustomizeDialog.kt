@@ -8,11 +8,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Edit
@@ -35,6 +37,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.lawnchair.gestures.type.GestureType
+import app.lawnchair.availability.AppAvailability
 import app.lawnchair.launcher
 import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences.preferenceManager
@@ -53,6 +56,9 @@ import com.android.launcher3.LauncherState
 import com.android.launcher3.R
 import com.android.launcher3.util.ComponentKey
 import com.google.accompanist.drawablepainter.rememberDrawablePainter
+import java.time.DayOfWeek
+import java.time.format.TextStyle
+import java.util.Locale
 
 @Composable
 fun CustomizeDialog(
@@ -67,7 +73,9 @@ fun CustomizeDialog(
     Column(
         modifier = modifier
             .navigationBarsOrDisplayCutoutPadding()
-            .fillMaxWidth(),
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = 24.dp),
     ) {
         val iconPainter = rememberDrawablePainter(drawable = icon)
         Box(
@@ -145,9 +153,21 @@ fun CustomizeAppDialog(
     val hiddenApps by preferenceManager2.hiddenApps.asState()
     val adapter = preferenceManager2.hiddenApps.getAdapter()
     val context = LocalContext.current
+    val stringKey = componentKey.toString()
+    val initiallyHidden = hiddenApps.contains(stringKey)
     var title by remember {
         mutableStateOf(prefs.customAppName[componentKey] ?: defaultTitle)
     }
+    var hideFromDrawer by remember {
+        mutableStateOf(initiallyHidden)
+    }
+    var showUsagePrediction by remember {
+        mutableStateOf(prefs.appUsagePredictionVisibility[componentKey] == true)
+    }
+    val initiallyAvailableDays = remember {
+        AppAvailability.availableDays(context, componentKey.componentName, componentKey.user)
+    }
+    var availableDays by remember { mutableStateOf(initiallyAvailableDays) }
     val launcherAppState = LauncherAppState.getInstance(context)
 
     val request = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -165,12 +185,36 @@ fun CustomizeAppDialog(
 
     DisposableEffect(Unit) {
         onDispose {
+            var refreshIcon = false
             val previousTitle = prefs.customAppName[componentKey]
             val newTitle = if (title != defaultTitle) title else null
             if (newTitle != previousTitle) {
                 prefs.customAppName[componentKey] = newTitle
-                val model = launcherAppState.model
-                model.onAppIconChanged(componentKey.componentName.packageName, componentKey.user)
+                refreshIcon = true
+            }
+            if (hideFromDrawer != initiallyHidden) {
+                val newSet = hiddenApps.toMutableSet()
+                if (hideFromDrawer) newSet.add(stringKey) else newSet.remove(stringKey)
+                adapter.onChange(newSet)
+            }
+            val previousPredictionVisibility = prefs.appUsagePredictionVisibility[componentKey] == true
+            if (showUsagePrediction != previousPredictionVisibility) {
+                prefs.appUsagePredictionVisibility[componentKey] = showUsagePrediction.takeIf { it }
+                refreshIcon = true
+            }
+            if (availableDays != initiallyAvailableDays) {
+                AppAvailability.setAvailableDays(
+                    context,
+                    componentKey.componentName,
+                    componentKey.user,
+                    availableDays,
+                )
+            }
+            if (refreshIcon) {
+                launcherAppState.model.onAppIconChanged(
+                    componentKey.componentName.packageName,
+                    componentKey.user,
+                )
             }
         }
     }
@@ -186,16 +230,32 @@ fun CustomizeAppDialog(
             description = componentKey.componentName.flattenToString(),
             showDescription = showComponentNames,
         ) {
-            val stringKey = componentKey.toString()
             SwitchPreference(
-                checked = hiddenApps.contains(stringKey),
+                checked = hideFromDrawer,
                 label = stringResource(id = R.string.hide_from_drawer),
                 onCheckedChange = { newValue ->
-                    val newSet = hiddenApps.toMutableSet()
-                    if (newValue) newSet.add(stringKey) else newSet.remove(stringKey)
-                    adapter.onChange(newSet)
+                    hideFromDrawer = newValue
                 },
             )
+            SwitchPreference(
+                checked = showUsagePrediction,
+                label = stringResource(id = R.string.show_time_prediction),
+                onCheckedChange = { newValue ->
+                    showUsagePrediction = newValue
+                },
+            )
+        }
+
+        PreferenceGroup(heading = stringResource(id = R.string.app_availability)) {
+            DayOfWeek.entries.forEach { day ->
+                SwitchPreference(
+                    checked = day in availableDays,
+                    label = day.getDisplayName(TextStyle.FULL, Locale.getDefault()),
+                    onCheckedChange = { enabled ->
+                        availableDays = if (enabled) availableDays + day else availableDays - day
+                    },
+                )
+            }
         }
 
         if (preferenceManager2.iconSwipeGestures.asState().value && context.launcher.stateManager.state != LauncherState.ALL_APPS) {

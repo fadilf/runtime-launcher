@@ -8,6 +8,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import app.lawnchair.data.folder.model.FolderOrderUtils
 import app.lawnchair.data.folder.model.FolderViewModel
+import app.lawnchair.availability.AppAvailability
 import app.lawnchair.launcher
 import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.preferences2.PreferenceManager2
@@ -71,7 +72,9 @@ class LawnchairAlphabeticalAppsList<T>(
         mItemFilter = Predicate { info ->
             require(info is AppInfo) { "`info` must be an instance of `AppInfo`." }
             val componentKey = info.toComponentKey().toString()
-            (itemFilter?.test(info) != false) && !hiddenApps.contains(componentKey)
+            (itemFilter?.test(info) != false) &&
+                !hiddenApps.contains(componentKey) &&
+                info.componentName?.let { AppAvailability.isAvailable(context, it, info.user) } != false
         }
         onAppsUpdated()
     }
@@ -86,7 +89,7 @@ class LawnchairAlphabeticalAppsList<T>(
         if (isWorkOrPrivateSpace(appList)) return super.addAppsWithSections(appList, position)
 
         if (!drawerListDefault) {
-            val validApps = appList.mapNotNull { it }
+            val validApps = appList.mapNotNull { it }.filter(::isAppAvailable)
             val finalCategorizedApps = categorizeAppsWithSystemAndGoogle(validApps, context)
 
             finalCategorizedApps.forEach { (category, apps) ->
@@ -108,7 +111,7 @@ class LawnchairAlphabeticalAppsList<T>(
                     folderInfo.title = folder.title
                     mAdapterItems.add(AdapterItem.asFolder(folderInfo))
                     folder.getContents().forEach { app ->
-                        (appsStore.getApp(app.componentKey) as? AppInfo)?.let {
+                        (appsStore.getApp(app.componentKey) as? AppInfo)?.takeIf(::isAppAvailable)?.let {
                             folderInfo.add(it)
                             if (prefs.folderApps.get()) filteredList.add(it)
                         }
@@ -126,4 +129,7 @@ class LawnchairAlphabeticalAppsList<T>(
     override fun onIdpChanged(modelPropertiesChanged: Boolean) {
         onAppsUpdated()
     }
+
+    private fun isAppAvailable(app: AppInfo): Boolean =
+        app.componentName?.let { AppAvailability.isAvailable(context, it, app.user) } != false
 }

@@ -163,6 +163,20 @@ fun HomeScreenPreferences(
                 label = stringResource(id = R.string.show_dot_pagination_label),
                 description = stringResource(id = R.string.show_dot_pagination_description),
             )
+            SliderPreference(
+                adapter = prefs2.workspaceTopPadding.getAdapter(),
+                label = stringResource(id = R.string.home_screen_top_padding),
+                valueRange = 0..240,
+                step = 4,
+                showUnit = "dp",
+            )
+            SliderPreference(
+                adapter = prefs2.workspaceBottomPadding.getAdapter(),
+                label = stringResource(id = R.string.home_screen_bottom_padding),
+                valueRange = 0..240,
+                step = 4,
+                showUnit = "dp",
+            )
         }
         PreferenceGroup(heading = stringResource(id = R.string.popup_menu)) {
             SwitchPreference(

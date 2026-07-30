@@ -40,6 +40,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.icu.text.MessageFormat;
@@ -81,6 +82,7 @@ import com.android.launcher3.model.data.WorkspaceItemInfo;
 import com.android.launcher3.popup.PopupContainerWithArrow;
 import com.android.launcher3.search.StringMatcherUtility;
 import com.android.launcher3.util.CancellableTask;
+import com.android.launcher3.util.ComponentKey;
 import com.android.launcher3.util.IntArray;
 import com.android.launcher3.util.MultiTranslateDelegate;
 import com.android.launcher3.util.SafeCloseable;
@@ -94,10 +96,12 @@ import java.util.HashMap;
 import java.util.Locale;
 
 import app.lawnchair.LawnchairApp;
+import app.lawnchair.availability.AppAvailability;
 import app.lawnchair.font.FontManager;
 import app.lawnchair.gestures.IconGestureListener;
 import app.lawnchair.preferences.PreferenceManager;
 import app.lawnchair.preferences2.PreferenceManager2;
+import app.lawnchair.usage.UsagePredictionStore;
 import app.lawnchair.util.LawnchairUtilsKt;
 
 /**
@@ -126,6 +130,9 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
     private static final Character NEW_LINE = '\n';
     private static final String EMPTY = "";
     private static final StringMatcherUtility.StringMatcher MATCHER = StringMatcherUtility.StringMatcher.getInstance();
+    private static final float USAGE_PREDICTION_BADGE_HORIZONTAL_PADDING_SCALE = 0.45f;
+    private static final float USAGE_PREDICTION_BADGE_VERTICAL_PADDING_SCALE = 0.20f;
+    private static final float USAGE_PREDICTION_BADGE_BOTTOM_MARGIN_SCALE = 0.15f;
 
     private static final int[] STATE_PRESSED = new int[] { android.R.attr.state_pressed };
 
@@ -188,6 +195,12 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
     private ColorStateList mTextColorStateList;
     @ViewDebug.ExportedProperty(category = "launcher")
     private float mTextAlpha = 1;
+    @Nullable
+    private String mUsagePrediction;
+    private boolean mUnavailableBySchedule;
+    private final Paint mUsagePredictionBadgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Rect mUsagePredictionIconBounds = new Rect();
+    private final RectF mUsagePredictionBadgeBounds = new RectF();
 
     @ViewDebug.ExportedProperty(category = "launcher")
     private DotInfo mDotInfo;
@@ -498,17 +511,42 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
     @UiThread
     public void applyLabel(ItemInfo info) {
         CharSequence label = info.title;
+        mUnavailableBySchedule = info.getTargetComponent() != null
+                && !AppAvailability.isAvailable(getContext(), info.getTargetComponent(), info.user);
+        boolean isHotseatItem = info.container == LauncherSettings.Favorites.CONTAINER_HOTSEAT;
+        setVisibility(mUnavailableBySchedule && !isHotseatItem ? INVISIBLE : VISIBLE);
+        setEnabled(!mUnavailableBySchedule);
+        if (isHotseatItem) {
+            setTextVisibility(!mUnavailableBySchedule && shouldTextBeVisible());
+            setIconDisabled(mUnavailableBySchedule);
+        }
+        mUsagePrediction = info.getTargetComponent() == null || !isUsagePredictionEnabled(info)
+                ? null
+                : UsagePredictionStore.predictionFor(
+                        info.getTargetComponent().getPackageName());
         if (label != null) {
             mLastOriginalText = label;
-            mLastModifiedText = mLastOriginalText;
             mBreakPointsIntArray = StringMatcherUtility.getListOfBreakpoints(label, MATCHER);
-            setText(label);
+            mLastModifiedText = label;
+            setText(mLastModifiedText);
         }
         if (info.contentDescription != null) {
+            CharSequence description = mUsagePrediction == null
+                    ? info.contentDescription
+                    : getContext().getString(
+                            R.string.usage_prediction_accessibility,
+                            info.contentDescription,
+                            mUsagePrediction);
             setContentDescription(info.isDisabled()
-                    ? getContext().getString(R.string.disabled_app_label, info.contentDescription)
-                    : info.contentDescription);
+                    ? getContext().getString(R.string.disabled_app_label, description)
+                    : description);
         }
+    }
+
+    private boolean isUsagePredictionEnabled(ItemInfo info) {
+        return Boolean.TRUE.equals(
+                PreferenceManager.getInstance(getContext()).getAppUsagePredictionVisibility().get(
+                        new ComponentKey(info.getTargetComponent(), info.user)));
     }
 
     /** This is used for testing to forcefully set the display. */
@@ -691,8 +729,64 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
     @Override
     public void onDraw(Canvas canvas) {
         super.onDraw(canvas);
+        drawAvailabilityLock(canvas);
+        drawUsagePredictionBadge(canvas);
         drawDotIfNecessary(canvas);
         drawRunningAppIndicatorIfNecessary(canvas);
+    }
+
+    protected void drawAvailabilityLock(Canvas canvas) {
+        if (!mUnavailableBySchedule) return;
+        getIconBounds(mUsagePredictionIconBounds);
+        float size = mUsagePredictionIconBounds.width() * 0.32f;
+        float centerX = mUsagePredictionIconBounds.centerX();
+        float centerY = mUsagePredictionIconBounds.centerY();
+        mUsagePredictionBadgePaint.setStyle(Paint.Style.FILL);
+        mUsagePredictionBadgePaint.setColor(Color.argb(220, 45, 45, 45));
+        canvas.drawRoundRect(centerX - size / 2, centerY, centerX + size / 2,
+                centerY + size * 0.42f, size * 0.08f, size * 0.08f, mUsagePredictionBadgePaint);
+        mUsagePredictionBadgePaint.setStyle(Paint.Style.STROKE);
+        mUsagePredictionBadgePaint.setStrokeWidth(size * 0.12f);
+        mUsagePredictionBadgePaint.setColor(Color.WHITE);
+        canvas.drawRoundRect(centerX - size * 0.27f, centerY - size * 0.35f,
+                centerX + size * 0.27f, centerY + size * 0.1f,
+                size * 0.22f, size * 0.22f, mUsagePredictionBadgePaint);
+        mUsagePredictionBadgePaint.setStyle(Paint.Style.FILL);
+    }
+
+    /** Draws the predicted session duration without consuming space in the app label. */
+    protected void drawUsagePredictionBadge(Canvas canvas) {
+        if (mUsagePrediction == null || mUsagePrediction.isEmpty() || !mIsIconVisible) {
+            return;
+        }
+
+        getIconBounds(mUsagePredictionIconBounds);
+        // Match the icon label exactly; this keeps duration badges legible without
+        // visually outweighing the app name.
+        float textSize = getTextSize();
+        float horizontalPadding = textSize * USAGE_PREDICTION_BADGE_HORIZONTAL_PADDING_SCALE;
+        float verticalPadding = textSize * USAGE_PREDICTION_BADGE_VERTICAL_PADDING_SCALE;
+        float bottomMargin = textSize * USAGE_PREDICTION_BADGE_BOTTOM_MARGIN_SCALE;
+
+        mUsagePredictionBadgePaint.setTextSize(textSize);
+        mUsagePredictionBadgePaint.setTypeface(getTypeface());
+        float badgeWidth = mUsagePredictionBadgePaint.measureText(mUsagePrediction)
+                + horizontalPadding * 2;
+        float badgeHeight = textSize + verticalPadding * 2;
+        float left = mUsagePredictionIconBounds.centerX() - badgeWidth / 2;
+        float bottom = mUsagePredictionIconBounds.bottom - bottomMargin;
+        mUsagePredictionBadgeBounds.set(left, bottom - badgeHeight, left + badgeWidth, bottom);
+
+        mUsagePredictionBadgePaint.setColor(Color.argb(220, 0, 0, 0));
+        canvas.drawRoundRect(mUsagePredictionBadgeBounds, badgeHeight / 2, badgeHeight / 2,
+                mUsagePredictionBadgePaint);
+        mUsagePredictionBadgePaint.setColor(Color.WHITE);
+        Paint.FontMetrics metrics = mUsagePredictionBadgePaint.getFontMetrics();
+        float textBaseline = mUsagePredictionBadgeBounds.centerY()
+                - (metrics.ascent + metrics.descent) / 2;
+        canvas.drawText(mUsagePrediction, mUsagePredictionBadgeBounds.centerX()
+                - mUsagePredictionBadgePaint.measureText(mUsagePrediction) / 2, textBaseline,
+                mUsagePredictionBadgePaint);
     }
 
     /**

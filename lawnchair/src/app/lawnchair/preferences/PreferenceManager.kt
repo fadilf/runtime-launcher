@@ -72,6 +72,24 @@ class PreferenceManager private constructor(private val context: Context) :
         override fun flattenValue(value: String) = value
         override fun unflattenValue(value: String) = value
     }
+    val appUsagePredictionVisibility = object : MutableMapPref<ComponentKey, Boolean>(
+        "pref_appUsagePredictionVisibility",
+        reloadGrid,
+    ) {
+        override fun flattenKey(key: ComponentKey) = key.toString()
+        override fun unflattenKey(key: String) = ComponentKey.fromString(key)!!
+        override fun flattenValue(value: Boolean) = value.toString()
+        override fun unflattenValue(value: String) = value.toBoolean()
+    }
+    val appAvailability = object : MutableMapPref<ComponentKey, String>(
+        "pref_appAvailability",
+        reloadGrid,
+    ) {
+        override fun flattenKey(key: ComponentKey) = key.toString()
+        override fun unflattenKey(key: String) = ComponentKey.fromString(key)!!
+        override fun flattenValue(value: String) = value
+        override fun unflattenValue(value: String) = value
+    }
 
     val recentActionOrder = StringPref("pref_recentActionOrder", "0,1,2,3,4", recreate)
 

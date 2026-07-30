@@ -745,6 +745,15 @@
 
     <!-- HiddenAppsPreferences -->
     <string name="hide_from_drawer">Hide from app drawer</string>
+    <string name="show_time_prediction">Show time prediction</string>
+    <string name="app_availability">Available on</string>
+    <string name="manage_app_availability">Manage availability</string>
+    <string name="available_today">Available today</string>
+    <string name="unavailable_today">Unavailable today</string>
+    <string name="save">Save</string>
+    <string name="app_unavailable">This app is unavailable today</string>
+    <string name="home_screen_top_padding">Top padding</string>
+    <string name="home_screen_bottom_padding">Bottom padding</string>
     <string name="hidden_apps_label_with_count">Hidden apps (%1$d)</string>
     <plurals name="apps_count">
         <item quantity="one">%1$d app</item>
@@ -919,6 +928,11 @@
     <string name="grant_requested_permissions">Grant permissions</string>
     <string name="permissions_needed">Permissions needed</string>
     <string name="grant_requested_permissions_tap">Tap to grant permissions</string>
+    <string name="usage_prediction_permission_title">Predict app session length</string>
+    <string name="usage_prediction_permission_message">Allow usage access so Lawnchair can keep a private history of app sessions and estimate how long a session started right now may last. Session history stays on this device.</string>
+    <string name="usage_prediction_permission_grant">Allow usage access</string>
+    <string name="usage_prediction_permission_not_now">Not now</string>
+    <string name="usage_prediction_accessibility">%1$s, predicted session %2$s</string>
     <!-- Message shown when all home screen views are removed -->
     <string name="home_screen_all_views_removed_msg">Home screen cleared</string>
 </resources>

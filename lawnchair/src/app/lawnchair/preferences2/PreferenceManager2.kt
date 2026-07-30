@@ -401,6 +401,18 @@ class PreferenceManager2 private constructor(private val context: Context) :
         onSet = { reloadHelper.reloadGrid() },
     )
 
+    val workspaceTopPadding = preference(
+        key = intPreferencesKey(name = "workspace_top_padding"),
+        defaultValue = 0,
+        onSet = { reloadHelper.reloadGrid() },
+    )
+
+    val workspaceBottomPadding = preference(
+        key = intPreferencesKey(name = "workspace_bottom_padding"),
+        defaultValue = 0,
+        onSet = { reloadHelper.reloadGrid() },
+    )
+
     val folderPreviewBackgroundOpacity = preference(
         key = floatPreferencesKey(name = "folder_preview_background_opacity"),
         defaultValue = resourceProvider.getFloat(R.dimen.config_default_folder_preview_background_opacity),

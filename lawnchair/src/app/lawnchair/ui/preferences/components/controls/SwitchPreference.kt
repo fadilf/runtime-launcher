@@ -109,7 +109,10 @@ fun SwitchPreference(
                     .padding(all = 16.dp)
                     .height(24.dp),
                 checked = checked,
-                onCheckedChange = onCheckedChange,
+                // PreferenceTemplate owns the click action for the entire row. Keeping the
+                // embedded Switch non-clickable prevents a tap on its thumb from toggling the
+                // value twice and desynchronizing the thumb animation from its colors.
+                onCheckedChange = null,
                 enabled = enabled,
                 interactionSource = interactionSource,
             )

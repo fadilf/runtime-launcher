@@ -1850,7 +1850,15 @@ public class DeviceProfile {
             if (!mIsResponsiveGrid) {
                 paddingBottom += workspacePageIndicatorHeight - mWorkspacePageIndicatorOverlapWorkspace;
             }
-            int paddingTop = workspaceTopPadding + (mIsScalableGrid ? 0 : edgeMarginPx);
+            int customTopPadding = pxFromDp(
+                    PreferenceExtensionsKt.firstBlocking(preferenceManager2.getWorkspaceTopPadding()),
+                    mMetrics);
+            int customBottomPadding = pxFromDp(
+                    PreferenceExtensionsKt.firstBlocking(preferenceManager2.getWorkspaceBottomPadding()),
+                    mMetrics);
+            int paddingTop = workspaceTopPadding + customTopPadding
+                    + (mIsScalableGrid ? 0 : edgeMarginPx);
+            paddingBottom += customBottomPadding;
             int paddingSide = desiredWorkspaceHorizontalMarginPx;
 
             padding.set(paddingSide, paddingTop, paddingSide, paddingBottom);

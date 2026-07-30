@@ -18,16 +18,20 @@ package app.lawnchair
 
 import android.animation.AnimatorSet
 import android.app.ActivityOptions
+import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.os.Bundle
+import android.provider.Settings
 import android.util.Pair
 import android.view.Display
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewTreeObserver
+import android.widget.Toast
 import android.window.SplashScreen
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
@@ -36,6 +40,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import app.lawnchair.LawnchairApp.Companion.showQuickstepWarningIfNecessary
 import app.lawnchair.compat.LawnchairQuickstepCompat
+import app.lawnchair.availability.AppAvailability
 import app.lawnchair.data.AppDatabase
 import app.lawnchair.data.wallpaper.service.WallpaperService
 import app.lawnchair.factory.LawnchairWidgetHolder
@@ -50,6 +55,7 @@ import app.lawnchair.root.RootNotAvailableException
 import app.lawnchair.theme.ThemeProvider
 import app.lawnchair.ui.popup.LauncherOptionsPopup
 import app.lawnchair.ui.popup.LawnchairShortcut
+import app.lawnchair.usage.UsagePredictionController
 import app.lawnchair.util.getThemedIconPacksInstalled
 import app.lawnchair.util.unsafeLazy
 import app.lawnchair.views.LawnchairFloatingSurfaceView
@@ -99,6 +105,10 @@ class LawnchairLauncher : QuickstepLauncher() {
     private val preferenceManager2 by unsafeLazy { PreferenceManager2.getInstance(this) }
     private val insetsController by unsafeLazy { WindowInsetsControllerCompat(launcher.window, rootView) }
     private val themeProvider by unsafeLazy { ThemeProvider.INSTANCE.get(this) }
+    private val usagePredictionController by unsafeLazy {
+        UsagePredictionController(applicationContext)
+    }
+    private var usagePredictionPrompt: AlertDialog? = null
     private val noStatusBarStateListener = object : StateManager.StateListener<LauncherState> {
         override fun onStateTransitionStart(toState: LauncherState) {
             if (toState is OverviewState) {
@@ -447,6 +457,7 @@ class LawnchairLauncher : QuickstepLauncher() {
     override fun onResume() {
         super.onResume()
         restartIfPending()
+        refreshUsagePredictions()
 
         dragLayer.viewTreeObserver.addOnDrawListener(
             object : ViewTreeObserver.OnDrawListener {
@@ -467,10 +478,60 @@ class LawnchairLauncher : QuickstepLauncher() {
         )
     }
 
+    override fun startActivitySafely(v: View?, intent: Intent?, item: ItemInfo?): RunnableList? {
+        val component = item?.targetComponent
+        if (component != null && item != null && !AppAvailability.isAvailable(this, component, item.user)) {
+            Toast.makeText(this, R.string.app_unavailable, Toast.LENGTH_SHORT).show()
+            return null
+        }
+        return super.startActivitySafely(v, intent, item)
+    }
+
     override fun onDestroy() {
+        usagePredictionPrompt?.dismiss()
+        usagePredictionPrompt = null
         super.onDestroy()
         // Only actually closes if required, safe to call if not enabled
         SmartspacerClient.close()
+    }
+
+    private fun refreshUsagePredictions() {
+        if (usagePredictionController.shouldPrompt()) {
+            showUsagePredictionPrompt()
+        }
+
+        lifecycleScope.launch {
+            usagePredictionController.refresh()
+            refreshUsagePredictionLabels(dragLayer)
+        }
+    }
+
+    private fun showUsagePredictionPrompt() {
+        if (usagePredictionPrompt?.isShowing == true || isFinishing) return
+
+        usagePredictionPrompt = AlertDialog.Builder(this)
+            .setTitle(R.string.usage_prediction_permission_title)
+            .setMessage(R.string.usage_prediction_permission_message)
+            .setPositiveButton(R.string.usage_prediction_permission_grant) { _, _ ->
+                startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+            }
+            .setNegativeButton(R.string.usage_prediction_permission_not_now, null)
+            .setOnDismissListener {
+                usagePredictionController.markPrompted()
+                usagePredictionPrompt = null
+            }
+            .show()
+    }
+
+    private fun refreshUsagePredictionLabels(view: View) {
+        if (view is BubbleTextView) {
+            (view.tag as? ItemInfo)?.let(view::applyLabel)
+        }
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) {
+                refreshUsagePredictionLabels(view.getChildAt(index))
+            }
+        }
     }
 
     override fun getDefaultOverlay(): LauncherOverlayManager = defaultOverlay
